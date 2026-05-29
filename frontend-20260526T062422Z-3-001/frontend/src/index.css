@@ -1,0 +1,444 @@
+/* ─── Design tokens ──────────────────────────────────────────────────────── */
+:root {
+  /* Canvas / surfaces */
+  --bg-canvas:          #0f172a;
+  --bg-surface:         #1e293b;
+  --bg-node:            #192235;
+  --bg-node-input:      #0d1526;
+  --color-border:       #2d3f55;
+  --color-border-focus: #6366f1;
+
+  /* Typography */
+  --color-text-primary:   #e2e8f0;
+  --color-text-secondary: #8ea2b8;
+  --color-text-muted:     #516380;
+  --color-text-label:     #64748b;
+
+  /* Node accent palette */
+  --color-input:      #818cf8;  /* indigo  */
+  --color-llm:        #34d399;  /* emerald */
+  --color-output:     #fb923c;  /* orange  */
+  --color-text-accent:#38bdf8;  /* sky     */
+  --color-note:       #f59e0b;  /* amber   */
+  --color-condition:  #a855f7;  /* purple  */
+  --color-api:        #ec4899;  /* pink    */
+  --color-math:       #14b8a6;  /* teal    */
+  --color-merge:      #f43f5e;  /* rose    */
+
+  /* Node header text colours — light nodes need dark ink */
+  --header-text-llm:       #064e3b;
+  --header-text-text:      #0c4a6e;
+  --header-text-note:      #78350f;
+  --header-text-math:      #134e4a;
+
+  /* Layout constants — JS in baseNode.js must mirror these exactly */
+  --node-header-h: 32px;
+  --port-pad-v:     8px;
+  --port-row-h:    28px;
+
+  /* Node chrome */
+  --radius-node:  8px;
+  --shadow-node:  0 4px 12px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.4);
+  --shadow-node-hover: 0 8px 24px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--color-text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ─── App layout ─────────────────────────────────────────────────────────── */
+.app-wrapper {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ─── Toolbar ────────────────────────────────────────────────────────────── */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--color-border);
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.toolbar::-webkit-scrollbar { display: none; }
+
+.toolbar-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+  margin-right: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ─── Draggable node tiles ───────────────────────────────────────────────── */
+.draggable-node {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 76px;
+  height: 36px;
+  border-radius: 6px;
+  cursor: grab;
+  user-select: none;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 14px;
+  transition: filter 0.15s, transform 0.1s, box-shadow 0.15s;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.draggable-node:hover  {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.35);
+}
+.draggable-node:active { cursor: grabbing; transform: translateY(0); }
+
+.draggable-node.customInput  { background: var(--color-input);       color: #fff; }
+.draggable-node.llm          { background: var(--color-llm);         color: var(--header-text-llm); }
+.draggable-node.customOutput { background: var(--color-output);      color: #fff; }
+.draggable-node.text         { background: var(--color-text-accent); color: var(--header-text-text); }
+.draggable-node.note         { background: var(--color-note);        color: var(--header-text-note); }
+.draggable-node.condition    { background: var(--color-condition);   color: #fff; }
+.draggable-node.apiCall      { background: var(--color-api);         color: #fff; }
+.draggable-node.math         { background: var(--color-math);        color: var(--header-text-math); }
+.draggable-node.merge        { background: var(--color-merge);       color: #fff; }
+
+/* ─── Canvas ─────────────────────────────────────────────────────────────── */
+.canvas-wrapper {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ReactFlow edge overrides */
+.react-flow__edge-path {
+  stroke: #334155;
+  stroke-width: 2;
+}
+.react-flow__edge.selected .react-flow__edge-path,
+.react-flow__edge:focus .react-flow__edge-path {
+  stroke: #6366f1;
+}
+.react-flow__connection-path {
+  stroke: #6366f1;
+  stroke-width: 2;
+}
+
+/* ReactFlow handle overrides — per-type accent via the cascade below */
+.react-flow__handle {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--bg-canvas);
+  transition: transform 0.12s;
+}
+.react-flow__handle:hover {
+  transform: scale(1.5);
+  z-index: 10;
+}
+
+/* Assign handle fill colour from the closest node-wrapper accent */
+.node-wrapper.input-node    .react-flow__handle { background: var(--color-input); }
+.node-wrapper.llm-node      .react-flow__handle { background: var(--color-llm); }
+.node-wrapper.output-node   .react-flow__handle { background: var(--color-output); }
+.node-wrapper.text-node     .react-flow__handle { background: var(--color-text-accent); }
+.node-wrapper.note-node     .react-flow__handle { background: var(--color-note); }
+.node-wrapper.condition-node .react-flow__handle { background: var(--color-condition); }
+.node-wrapper.api-node      .react-flow__handle { background: var(--color-api); }
+.node-wrapper.math-node     .react-flow__handle { background: var(--color-math); }
+.node-wrapper.merge-node    .react-flow__handle { background: var(--color-merge); }
+
+/* ReactFlow control bar */
+.react-flow__controls {
+  background: var(--bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  box-shadow: none;
+}
+.react-flow__controls-button {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--color-border);
+  fill: var(--color-text-secondary);
+}
+.react-flow__controls-button:hover {
+  background: #243350;
+  fill: var(--color-text-primary);
+}
+
+/* ─── Submit bar ──────────────────────────────────────────────────────────── */
+.submit-area {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  padding: 10px 20px;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--color-border);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.submit-btn {
+  padding: 8px 28px;
+  background: #6366f1;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, box-shadow 0.15s;
+  letter-spacing: 0.01em;
+}
+.submit-btn:hover:not(:disabled) {
+  background: #4f46e5;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25);
+}
+.submit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.pipeline-result {
+  display: flex;
+  gap: 20px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.pipeline-result strong { color: var(--color-text-primary); }
+.result-dag-yes { color: #34d399; font-weight: 700; }
+.result-dag-no  { color: #f87171; font-weight: 700; }
+
+.submit-error {
+  font-size: 12px;
+  color: #f87171;
+  max-width: 480px;
+  text-align: center;
+}
+
+/* ─── Node base chrome ────────────────────────────────────────────────────── */
+.node-wrapper {
+  border-radius: var(--radius-node);
+  background: var(--bg-node);
+  box-shadow: var(--shadow-node);
+  width: 100%;
+  min-width: 210px;
+  overflow: visible;
+  border: 1px solid var(--color-border);
+  transition: box-shadow 0.15s;
+}
+.node-wrapper:hover {
+  box-shadow: var(--shadow-node-hover);
+}
+
+/* TextNode grows to fit content, capped at 480 px */
+/* .node-wrapper.text-node,
+.node-wrapper.note-node {
+  width: fit-content;
+  max-width: 480px;
+} */
+
+/* ─── Node header ─────────────────────────────────────────────────────────── */
+.node-header {
+  height: var(--node-header-h);
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #fff;
+  border-radius: var(--radius-node) var(--radius-node) 0 0;
+}
+
+/* Header accent colours */
+.node-wrapper.input-node    .node-header { background: var(--color-input); }
+.node-wrapper.llm-node      .node-header { background: var(--color-llm);         color: var(--header-text-llm);  }
+.node-wrapper.output-node   .node-header { background: var(--color-output); }
+.node-wrapper.text-node     .node-header { background: var(--color-text-accent); color: var(--header-text-text); }
+.node-wrapper.note-node     .node-header { background: var(--color-note);        color: var(--header-text-note); }
+.node-wrapper.condition-node .node-header { background: var(--color-condition); }
+.node-wrapper.api-node      .node-header { background: var(--color-api); }
+.node-wrapper.math-node     .node-header { background: var(--color-math);        color: var(--header-text-math); }
+.node-wrapper.merge-node    .node-header { background: var(--color-merge); }
+
+/* ─── Port rows ───────────────────────────────────────────────────────────── */
+.node-ports {
+  padding: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);  /* soft separator from header */
+  border-bottom: 1px solid var(--color-border);
+}
+
+.node-ports:has(.port-row:only-child) {
+  padding: 2px 0;
+}
+
+.port-row {
+  height: var(--port-row-h);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 14px;
+}
+
+.port-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: lowercase;
+  letter-spacing: 0.03em;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+/* Indent output labels so they don't crowd the right handle */
+.port-label--input  { padding-left: 8px; }
+.port-label--output { padding-right: 8px; }
+
+/* ─── Node body (form fields) ─────────────────────────────────────────────── */
+.node-body {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.node-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.node-field label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-label);
+}
+
+.node-field input,
+.node-field select {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--color-text-primary);
+  background: var(--bg-node-input);
+  outline: none;
+  transition: border-color 0.15s;
+  font-family: inherit;
+}
+.node-field input:focus,
+.node-field select:focus {
+  border-color: var(--color-border-focus);
+}
+.node-field input::placeholder {
+  color: var(--color-text-muted);
+}
+
+/* ─── Textarea: CSS grid auto-resize trick ────────────────────────────────── */
+/*                                                                              */
+/* Both .textarea-sizer::after and the <textarea> live in grid-area 1/1.       */
+/* The ::after mirrors the textarea content as hidden text, expanding the grid  */
+/* container in both axes. The textarea fills the same cell — no JS needed.     */
+
+.textarea-sizer {
+  display: inline-grid;
+  width: 100%;
+  min-width: 186px; /* node min-width minus horizontal padding */
+}
+
+.textarea-sizer::after,
+.node-textarea {
+  /* Identical layout so the mirror matches exactly */
+  grid-area: 1 / 1;
+  font-family: 'Menlo', 'Monaco', 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  min-height: 64px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.textarea-sizer::after {
+  content: attr(data-value) " ";
+  visibility: hidden;
+  pointer-events: none;
+  border-color: transparent;
+  background: transparent;
+}
+
+.node-textarea {
+  resize: none;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  background: var(--bg-node-input);
+  outline: none;
+  transition: border-color 0.15s;
+  caret-color: #6366f1;
+}
+.node-textarea:focus {
+  border-color: var(--color-border-focus);
+}
+.node-textarea::placeholder {
+  color: var(--color-text-muted);
+}
+
+/* Note node textarea gets a slightly warmer tint */
+.note-textarea {
+  background: #1a1a0d;
+  border-color: #4a3800;
+  color: #fde68a;
+  caret-color: var(--color-note);
+}
+.note-textarea:focus {
+  border-color: var(--color-note);
+}
+
+.react-flow__resize-control.line {
+  position: absolute;
+  inset: -1px;
+  border: 1.5px solid #6366f1;
+  border-radius: 9px;        /* match your --radius-node: 8px */
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.react-flow__node.selected .react-flow__resize-control.line {
+  visibility: visible;
+  opacity: 1;
+}
+ 
+.react-flow__resize-control.handle {
+  width: 8px !important;
+  height: 8px !important;
+  background: #6366f1 !important;
+  border: 1.5px solid #fff !important;
+  border-radius: 2px !important;
+  position: absolute !important;
+  transform: translate(-50%, -50%) !important;
+}
