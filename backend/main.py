@@ -1,6 +1,7 @@
 # main.py
 
 import logging
+import os
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,10 +14,13 @@ from pipeline.parser import parse_pipeline
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="VectorShift Pipeline API", version="1.0.0")
-
+origins = [
+    "http://localhost:3000",                          # local dev
+    os.getenv("FRONTEND_URL", ""),                    # Render frontend URL
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=[o for o in origins if o],
     allow_credentials=True,
     allow_methods=["POST", "GET", "OPTIONS"],
     allow_headers=["Content-Type"],
